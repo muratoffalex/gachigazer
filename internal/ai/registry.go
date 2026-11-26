@@ -114,7 +114,7 @@ func (r *ProviderRegistry) Ask(ctx context.Context, messages []Message, tools []
 		return "", "", nil, nil, nil, err
 	}
 
-	mergedParams, err := r.chatService.MergeModelParams(chatID, model.Provider, model.Alias, promptName, requestParams)
+	mergedParams, err := r.chatService.MergeModelParams(chatID, model.Provider, model.ID, model.Alias, promptName, requestParams)
 	if err != nil {
 		return "", "", nil, nil, nil, fmt.Errorf("failed to merge model params: %w", err)
 	}
@@ -131,7 +131,7 @@ func (r *ProviderRegistry) AskStream(ctx context.Context, messages []Message, to
 		return nil, nil, nil, err
 	}
 
-	mergedParams, err := r.chatService.MergeModelParams(chatID, model.Provider, model.Alias, promptName, params)
+	mergedParams, err := r.chatService.MergeModelParams(chatID, model.Provider, model.ID, model.Alias, promptName, params)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("failed to merge model params: %w", err)
 	}

@@ -383,8 +383,8 @@ func (c *Config) AI() aiConfig {
 	return cfg
 }
 
-func (c *Config) GetModelParams(provider, alias, prompt string) (map[string]any, error) {
-	return c.AI().GetFullModelParams(provider, alias, prompt)
+func (c *Config) GetModelParams(provider, modelID, alias, prompt string) (map[string]any, error) {
+	return c.AI().GetFullModelParams(provider, modelID, alias, prompt)
 }
 
 func getDefaultChromePath() string {

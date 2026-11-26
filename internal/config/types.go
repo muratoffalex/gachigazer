@@ -155,8 +155,8 @@ type aiModelParams struct {
 type aiModelReasoningParams struct {
 	// https://openrouter.ai/docs/use-cases/reasoning-tokens
 	// One of the following (MaxTokens has priority)
-	MaxTokens *int    // Specific token limit (Anthropic-style)
-	Effort    *string // Can be "high", "medium", or "low" (OpenAI-style)
+	MaxTokens *int    `koanf:"max_tokens"` // Specific token limit (Anthropic-style)
+	Effort    *string `koanf:"effort"`     // Can be "high", "medium", or "low" (OpenAI-style)
 
 	Enabled *bool `koanf:"enabled"` // Default: inferred from `effort` or `max_tokens`
 	Exclude *bool `koanf:"exclude"` // Set to true to exclude reasoning tokens from response
@@ -211,11 +211,12 @@ func (p aiModelParams) ToRequestParams() map[string]any {
 }
 
 type ModelInfoConfig struct {
-	Model               string   `koanf:"model"`
-	InputModalities     []string `koanf:"input_modalities"`
-	OutputModalities    []string `koanf:"output_modalities"`
-	SupportedParameters []string `koanf:"supported_parameters"`
-	IsFree              bool     `koanf:"is_free"`
+	ModelParams         aiModelParams `koanf:"model_params"`
+	Model               string        `koanf:"model"`
+	InputModalities     []string      `koanf:"input_modalities"`
+	OutputModalities    []string      `koanf:"output_modalities"`
+	SupportedParameters []string      `koanf:"supported_parameters"`
+	IsFree              bool          `koanf:"is_free"`
 }
 
 type aiModelAlias struct {
@@ -360,6 +361,11 @@ func (c aiConfig) ValidateAll() error {
 		if err := p.ModelParams.Validate(); err != nil {
 			return fmt.Errorf("provider %s: %w", p.Name, err)
 		}
+		for _, model := range p.Models {
+			if err := model.ModelParams.Validate(); err != nil {
+				return fmt.Errorf("provider %s model %s: %w", p.Name, model.Model, err)
+			}
+		}
 	}
 
 	for _, a := range c.Aliases {
@@ -371,7 +377,7 @@ func (c aiConfig) ValidateAll() error {
 	return nil
 }
 
-func (c aiConfig) GetFullModelParams(providerName, aliasName, promptName string) (map[string]any, error) {
+func (c aiConfig) GetFullModelParams(providerName, modelID, aliasName, promptName string) (map[string]any, error) {
 	params := c.ModelParams.ToRequestParams()
 
 	if providerName != "" {
@@ -380,6 +386,15 @@ func (c aiConfig) GetFullModelParams(providerName, aliasName, promptName string)
 				return nil, fmt.Errorf("provider params: %w", err)
 			}
 			params = mergeParams(params, provider.ModelParams.ToRequestParams())
+			for _, model := range provider.Models {
+				if model.Model == modelID {
+					if err := model.ModelParams.Validate(); err != nil {
+						return nil, fmt.Errorf("model %s params: %w", modelID, err)
+					}
+					params = mergeParams(params, model.ModelParams.ToRequestParams())
+					break
+				}
+			}
 		}
 	}
 
@@ -427,13 +442,29 @@ func mergeParams(base, override map[string]any) map[string]any {
 	maps.Copy(result, base)
 
 	for k, v := range override {
-		if k == "stop" {
+		switch k {
+		case "reasoning":
+			if existing, ok := result[k].(map[string]any); ok {
+				reasoning := maps.Clone(existing)
+				overrideReasoning := v.(map[string]any)
+				if _, ok := overrideReasoning["effort"]; ok {
+					delete(reasoning, "max_tokens")
+				}
+				if _, ok := overrideReasoning["max_tokens"]; ok {
+					delete(reasoning, "effort")
+				}
+				maps.Copy(reasoning, overrideReasoning)
+				result[k] = reasoning
+			} else {
+				result[k] = v
+			}
+		case "stop":
 			if existing, ok := result[k].([]string); ok {
 				result[k] = append(existing, v.([]string)...)
 			} else {
 				result[k] = v
 			}
-		} else {
+		default:
 			result[k] = v
 		}
 	}

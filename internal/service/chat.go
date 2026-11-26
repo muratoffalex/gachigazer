@@ -66,8 +66,8 @@ func (s *ChatService) GetCurrentModelSpec(ctx context.Context, chatID int64) (st
 	return s.db.GetChatModel(chatID)
 }
 
-func (s *ChatService) MergeModelParams(chatID int64, provider, alias, prompt string, requestParams ai.ModelParams) (ai.ModelParams, error) {
-	configParams, err := s.cfg.AI().GetFullModelParams(provider, alias, prompt)
+func (s *ChatService) MergeModelParams(chatID int64, provider, modelID, alias, prompt string, requestParams ai.ModelParams) (ai.ModelParams, error) {
+	configParams, err := s.cfg.AI().GetFullModelParams(provider, modelID, alias, prompt)
 	if err != nil {
 		return ai.ModelParams{}, err
 	}

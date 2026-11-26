@@ -209,7 +209,7 @@ type ModelReasoningParams struct {
 
 type ChatService interface {
 	GetCurrentModelSpec(ctx context.Context, chatID int64) (string, error)
-	MergeModelParams(chatID int64, provider, alias, prompt string, requestParams ModelParams) (ModelParams, error)
+	MergeModelParams(chatID int64, provider, modelID, alias, prompt string, requestParams ModelParams) (ModelParams, error)
 }
 
 type Provider interface {

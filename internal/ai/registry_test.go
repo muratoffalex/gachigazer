@@ -15,6 +15,16 @@ func TestResolvedAliasesDoNotModifyCachedModel(t *testing.T) {
 	require.NoError(t, os.WriteFile("config.toml", []byte(`
 [telegram]
 token = "test-token"
+[ai.model_params]
+temperature = 1.0
+max_tokens = 2048
+reasoning = {exclude = true, max_tokens = 512}
+[[ai.providers]]
+name = "or"
+model_params = {top_p = 0.75}
+[[ai.providers.models]]
+model = "shared"
+model_params = {temperature = 0.0, reasoning = {enabled = true}}
 [[ai.aliases]]
 alias = "think"
 model = "or:shared"
@@ -40,7 +50,10 @@ model_params = {reasoning = {effort = "none"}}
 	require.Equal(t, "think", think.Alias)
 	require.Equal(t, "v4", v4.Alias)
 	require.Empty(t, cachedModel.Alias)
-	params, err := cfg.AI().GetFullModelParams("or", think.Alias, "")
+	params, err := cfg.AI().GetFullModelParams("or", think.ID, think.Alias, "")
 	require.NoError(t, err)
-	require.Equal(t, map[string]any{"effort": "max"}, params["reasoning"])
+	require.Equal(t, float32(0), params["temperature"])
+	require.Equal(t, 2048, params["max_tokens"])
+	require.Equal(t, float32(0.75), params["top_p"])
+	require.Equal(t, map[string]any{"enabled": true, "exclude": true, "effort": "max"}, params["reasoning"])
 }

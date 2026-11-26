@@ -2643,7 +2643,7 @@ func (c *Command) handleRequest(
 				currentModel = toolsModel
 			}
 		}
-		requestParams := *params
+		requestParams := *customParams
 		for attempt := range 2 {
 			if isStream {
 				response.Content, response.Reasoning, tools, usage, annotations, params, err = c.AskStream(
