@@ -3,7 +3,7 @@ package ask
 import (
 	"fmt"
 	"strings"
-	"unicode/utf8"
+	"unicode/utf16"
 
 	"github.com/muratoffalex/gachigazer/internal/markdown"
 	"github.com/muratoffalex/gachigazer/internal/service"
@@ -175,73 +175,63 @@ func (b *MessageBuilder) Build() string {
 	builtSections := b.buildAllSections()
 	final := b.buildWithSections(builtSections)
 
-	if utf8.RuneCountInString(final) <= telegramMaxLength {
+	if telegramLength(final) <= telegramMaxLength {
 		return final
 	}
 
-	maxLengthReachedEscaped := markdown.Escape(
-		"... " + b.l.Localize("ask.maxLengthReached", nil),
-	)
-	// TODO: just subtract the message length (n1) from the total max length,
-	// if the message doesn't fit, then trim the reasoning by n1
-
-	// Try to trim reasoning first
-	if reasoning, exists := builtSections[SectionReasoning]; exists {
-		_, titleTelegramify := b.getReasoningTitle()
-		// Calculate available space for reasoning
-		otherParts := make([]string, 0, len(builtSections)-1)
-		for sec, content := range builtSections {
-			if sec != SectionReasoning {
-				otherParts = append(otherParts, content)
-			}
+	suffix := markdown.Escape("... " + b.l.Localize("ask.maxLengthReached", nil))
+	if _, exists := builtSections[SectionReasoning]; exists {
+		builtSections[SectionReasoning] = suffix
+		remaining := telegramMaxLength - telegramLength(b.buildWithSections(builtSections))
+		title := b.l.Localize("ask.response.reasoningTitle", nil) + ": "
+		if remaining > telegramLength(markdown.Escape(title)) {
+			builtSections[SectionReasoning] = trimForTelegram(title+b.response.Reasoning, remaining) + suffix
+			return b.buildWithSections(builtSections)
 		}
-		otherContent := strings.Join(otherParts, "\n")
-		otherContent = cleanText(otherContent) + BotMessageMarker
-
-		availableSpace := telegramMaxLength - utf8.RuneCountInString(otherContent+markdown.Escape(b.config.Separators[SectionContent])+markdown.Escape(b.config.Separators[SectionContext])) - 2
-		if availableSpace > utf8.RuneCountInString(titleTelegramify+maxLengthReachedEscaped+"||") {
-			// Trim reasoning to fit available space
-			maxReasoningLength := availableSpace - utf8.RuneCountInString(titleTelegramify+maxLengthReachedEscaped+"||")
-
-			reasoningRunes := []rune(reasoning)
-			titleRuneCount := utf8.RuneCountInString(titleTelegramify)
-
-			reasoningWithoutTitleRunes := reasoningRunes[titleRuneCount:]
-
-			trimmedReasoning := reasoning
-			if len(trimmedReasoning) > maxReasoningLength {
-				trimmedReasoningWithoutTitle := string(reasoningWithoutTitleRunes[:maxReasoningLength])
-				trimmedReasoning = titleTelegramify + trimmedReasoningWithoutTitle + maxLengthReachedEscaped + "||"
-			}
-			builtSections[SectionReasoning] = trimmedReasoning
-			final = b.buildWithSections(builtSections)
-		} else {
-			delete(builtSections, SectionReasoning)
-			final = b.buildWithSections(builtSections)
-		}
+		delete(builtSections, SectionReasoning)
 	}
 
-	if utf8.RuneCountInString(final) <= telegramMaxLength {
+	if final = b.buildWithSections(builtSections); telegramLength(final) <= telegramMaxLength {
+		return final
+	}
+	delete(builtSections, SectionPrompt)
+	if final = b.buildWithSections(builtSections); telegramLength(final) <= telegramMaxLength {
 		return final
 	}
 
-	if builtSections[SectionPrompt] != "" {
-		builtSections[SectionPrompt] = ""
-		final = b.buildWithSections(builtSections)
+	builtSections[SectionContent] = suffix
+	remaining := telegramMaxLength - telegramLength(b.buildWithSections(builtSections))
+	if remaining <= 0 {
+		delete(builtSections, SectionContext)
+		delete(builtSections, SectionMetadata)
+		remaining = telegramMaxLength - telegramLength(b.buildWithSections(builtSections))
 	}
+	builtSections[SectionContent] = trimForTelegram(b.response.Content, remaining) + suffix
+	return b.buildWithSections(builtSections)
+}
 
-	// Last resort - trim content
-	if content, exists := builtSections[SectionContent]; exists {
-		remainingLength := telegramMaxLength - utf8.RuneCountInString(final)
-		if remainingLength < 0 {
-			truncateAt := len(content) + remainingLength
-			telegramified, _ := b.tg.TelegramifyMarkdown(content[:truncateAt])
-			builtSections[SectionContent] = telegramified + maxLengthReachedEscaped
+func telegramLength(text string) int {
+	length := 0
+	for _, char := range text {
+		length += utf16.RuneLen(char)
+	}
+	return length
+}
+
+func trimForTelegram(text string, limit int) string {
+	var prefix strings.Builder
+	for _, char := range cleanText(text) {
+		escaped := markdown.Escape(string(char))
+		if char == '\\' {
+			escaped = `\\`
 		}
-		final = b.buildWithSections(builtSections)
+		limit -= telegramLength(escaped)
+		if limit < 0 {
+			break
+		}
+		prefix.WriteString(escaped)
 	}
-
-	return final
+	return prefix.String()
 }
 
 func (b *MessageBuilder) buildWithSections(sections map[Section]string) string {
