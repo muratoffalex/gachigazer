@@ -14,11 +14,18 @@ import (
 
 func TestAskStreamCompletion(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		end  string
+		name        string
+		end         string
+		wantContent string
+		wantErr     error
 	}{
-		{name: "unexpected EOF"},
-		{name: "finished", end: "data: {\"choices\":[{\"finish_reason\":\"stop\"}]}\n\n"},
+		{name: "unexpected EOF", wantContent: "hello", wantErr: ErrIncompleteStream},
+		{name: "finished", end: "data: {\"choices\":[{\"finish_reason\":\"stop\"}]}\n\n", wantContent: "hello"},
+		{
+			name:        "output token limit",
+			end:         "data: {\"choices\":[{\"finish_reason\":\"length\"}]}\n\n",
+			wantContent: "hello\n\n[Output token limit reached]",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -40,12 +47,8 @@ func TestAskStreamCompletion(t *testing.T) {
 					streamErr = chunk.Error
 				}
 			}
-			require.Equal(t, "hello", content)
-			if tc.end == "" {
-				require.ErrorIs(t, streamErr, ErrIncompleteStream)
-			} else {
-				require.NoError(t, streamErr)
-			}
+			require.Equal(t, tc.wantContent, content)
+			require.ErrorIs(t, streamErr, tc.wantErr)
 		})
 	}
 }

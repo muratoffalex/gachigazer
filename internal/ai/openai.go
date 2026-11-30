@@ -166,6 +166,7 @@ func (c *OpenAICompatibleClient) AskStream(
 		reader := bufio.NewReader(resp.Body)
 		tempToolCalls := make(map[int]*ToolCall, 0)
 		finished := false
+		hasContent := false
 		for {
 			line, err := reader.ReadBytes('\n')
 			if err != nil {
@@ -232,6 +233,7 @@ func (c *OpenAICompatibleClient) AskStream(
 					Content:     delta.Content,
 					Annotations: delta.Annotations,
 				}
+				hasContent = hasContent || strings.TrimSpace(delta.Content) != ""
 
 				reasoning := delta.Reasoning
 				if reasoning == "" {
@@ -244,7 +246,11 @@ func (c *OpenAICompatibleClient) AskStream(
 				}
 				switch finishReason {
 				case "length":
-					chunk.Error = &AIError{ProviderName: c.Name(), ModelName: request.Model, Message: "generation reached the output token limit"}
+					if hasContent && len(tempToolCalls) == 0 {
+						chunk.Content += "\n\n[Output token limit reached]"
+					} else {
+						chunk.Error = &AIError{ProviderName: c.Name(), ModelName: request.Model, Message: "generation reached the output token limit"}
+					}
 				case "tool_calls":
 					values := make([]*ToolCall, 0, len(tempToolCalls))
 					for _, value := range tempToolCalls {
